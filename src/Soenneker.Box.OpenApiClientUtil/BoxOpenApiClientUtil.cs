@@ -21,13 +21,14 @@ public sealed class BoxOpenApiClientUtil : IBoxOpenApiClientUtil
 
     public BoxOpenApiClientUtil(IBoxOpenApiHttpClient httpClientUtil, IConfiguration configuration)
     {
-        _client = new AsyncSingleton<ClientState>(async token =>
+        _client = new AsyncSingleton<ClientState>((httpClientUtil, configuration), static async (state, token) =>
         {
-            HttpClient httpClient = await httpClientUtil.Get(token).NoSync();
+            var (clientProvider, config) = ((IBoxOpenApiHttpClient, IConfiguration))state;
+            HttpClient httpClient = await clientProvider.Get(token).NoSync();
 
-            var apiKey = configuration.GetStringStrict("Box:ApiKey");
-            string authHeaderName = configuration["Box:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = configuration["Box:AuthHeaderValueTemplate"] ?? "Bearer {token}";
+            var apiKey = config.GetStringStrict("Box:ApiKey");
+            string authHeaderName = config["Box:AuthHeaderName"] ?? "Authorization";
+            string authHeaderValueTemplate = config["Box:AuthHeaderValueTemplate"] ?? "Bearer {token}";
             string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             var requestAdapter = new HttpClientRequestAdapter(
