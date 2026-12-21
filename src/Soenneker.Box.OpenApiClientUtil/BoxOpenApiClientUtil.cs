@@ -28,8 +28,8 @@ public sealed class BoxOpenApiClientUtil : IBoxOpenApiClientUtil
 
             var apiKey = config.GetStringStrict("Box:ApiKey");
             string authHeaderName = config["Box:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = config["Box:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? template = config["Box:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             var requestAdapter = new HttpClientRequestAdapter(
                 new GenericAuthenticationProvider(headerName: authHeaderName, headerValue: authHeaderValue),
@@ -39,10 +39,24 @@ public sealed class BoxOpenApiClientUtil : IBoxOpenApiClientUtil
         });
     }
 
-    public async ValueTask<BoxOpenApiClient> Get(CancellationToken cancellationToken = default)
+    public ValueTask<BoxOpenApiClient> Get(CancellationToken cancellationToken = default)
     {
-        ClientState state = await _client.Get(cancellationToken).NoSync();
-        return state.Client;
+        ValueTask<ClientState> pending;
+        try
+        {
+            pending = _client.Get(cancellationToken);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            return ValueTask.FromException<BoxOpenApiClient>(ex);
+        }
+
+        return pending.IsCompletedSuccessfully
+            ? new ValueTask<BoxOpenApiClient>(pending.Result.Client)
+            : AwaitClient(pending);
+
+        static async ValueTask<BoxOpenApiClient> AwaitClient(ValueTask<ClientState> task) =>
+            (await task.NoSync()).Client;
     }
 
     public void Dispose()
